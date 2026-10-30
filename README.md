@@ -119,7 +119,7 @@ with pandas, matplotlib, numpy, PyYAML and Pillow, for example:
 ### Step 3. Download the input files
 
 The analysis starts from one Salmon `quant.sf` file per library. These files are too large for
-GitHub and are on Zenodo (https://doi.org/10.5281/zenodo.23814667). The raw reads are in the NCBI
+GitHub and are on Zenodo (https://doi.org/10.5281/zenodo.23814666). The raw reads are in the NCBI
 Sequence Read Archive (SRA) under BioProject PRJNA1553483. Download `glat_salmon_quant.tar.gz` and
 `cmaenas_salmon_quant.tar.gz` from Zenodo and extract both in the top directory of this repository:
 
