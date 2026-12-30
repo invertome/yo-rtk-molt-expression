@@ -1,8 +1,14 @@
 # Receptor tyrosine kinase expression across the crustacean molt cycle
 
-This repository holds the data, code and results behind the accompanying paper on receptor tyrosine
+This repository holds the data, code and results behind the published paper on receptor tyrosine
 kinase (RTK) expression in the Y-organ and central nervous system of *Gecarcinus lateralis* and
-*Carcinus maenas*. It contains everything needed to regenerate every table and figure of the paper
+*Carcinus maenas*:
+
+Pérez-Moreno, J.L.; Flores, K.A.; Head, T.B.; Durica, D.S.; Mykles, D.L. Effects of Molting on the
+Expression of Insulin and Growth Factor Receptors in the Crustacean Molting Gland (Y-Organ).
+*Biology* 2026, 15(24), 2337. https://doi.org/10.3390/biology15242337
+
+It contains everything needed to regenerate the figures and the statistical tables of the paper
 (Figures 1 to 16, Figures S1 to S5, Tables S1 and S2) except the per-library Salmon quantifications,
 which are deposited on Zenodo (see "Step 3").
 
@@ -85,7 +91,7 @@ each tissue and experiment, the analysis asks two questions.
     configs/                 one settings file per species (glat.yaml, cmaenas.yaml)
     data/glat/               G. lateralis sample sheet (samples.tsv) and RTK list (glat_rtk_genes.tsv)
     data/cmaenas/            C. maenas sample sheet (cmaenas_samplesheet.tsv) and RTK list (cmaenas_panel_reps.tsv)
-    pipeline/                the analysis code (dge_panel_pipeline 1.0.6); pipeline/README.md explains it in depth
+    pipeline/                the analysis code (dge_panel_pipeline 1.0.9); pipeline/README.md explains it in depth
     results/glat/            result tables for the MLA and ESA experiments
     results/cmaenas/         result tables for the YO and CNS
     figures/main/            Figures 1 to 16
@@ -175,7 +181,7 @@ job, and `pipeline/README.md` ("Running") shows how.
 ### Step 7. Check the result
 
 A correct rerun gives the same numbers of molt-regulated RTKs as the paper: 4 of the 17 RTK
-transcripts in the MLA experiment, 6 of 17 in the ESA experiment, 4 of the 23 RTK genes in the *C.
+transcripts in the MLA experiment, 8 of 17 in the ESA experiment, 4 of the 23 RTK genes in the *C.
 maenas* YO, and 0 of 23 in the *C. maenas* CNS. "Checking a rerun" below compares every table, value
 by value.
 
@@ -257,7 +263,7 @@ expected proportion of false positives among the transcripts called significant.
 are reported as q.
 
 Two adjustments are reported. `q_targeted` applies Benjamini-Hochberg across the RTK panel only (17
-tests for *G. lateralis*, 23 for *C. maenas*). The panel was defined before the analysis,
+tests for *G. lateralis*; for *C. maenas*, the 21 RTKs detected in the YO and the 22 in the CNS). The panel was defined before the analysis,
 independently of these data, and the RTKs are the only transcripts the study asks about, so this
 targeted FDR decides the call. An RTK is **molt-regulated** when `q_targeted` is below 0.05.
 `q_transcriptomewide` is DESeq2's Benjamini-Hochberg adjustment across all transcripts in the model.
@@ -276,7 +282,8 @@ The results are summarized as a compact letter display above the bars. Two stage
 letter are not significantly different (Holm-adjusted p of 0.05 or more), and two stages with no
 letter in common are. For example, stages labeled "a", "ab" and "b" mean that the first and last
 differ and the middle one differs from neither. An RTK that is not molt-regulated has the same
-letter at every stage in the letters table and no letters on the figures.
+letter at every stage in the letters table and no letters on the figures. The same holds for a
+molt-regulated RTK in which no pair of stages differs (*Gl-FGFR1-A2* in the MLA experiment).
 
 ### Supplementary comparisons
 
@@ -303,7 +310,8 @@ are overall. The PCA is descriptive and plays no part in the tests.
 Each panel of Figures 1 to 16 is one RTK. The gray bars are the mean normalized TPM at each stage,
 the error bars are one standard error of the mean (SEM, the standard deviation divided by the square
 root of the number of animals), and each dot is one animal. The ESA figures draw a line through the
-days after ablation instead of bars. Letters appear only above molt-regulated RTKs.
+days after ablation instead of bars. Letters appear only above molt-regulated RTKs in
+which at least two stages differ.
 
 ### Automatic checks
 
@@ -317,8 +325,9 @@ stops with an error instead of producing tables that might be wrong.
 The details below are for readers who want to reuse the data or adapt the pipeline.
 
 **Quantifications.** One Salmon `quant.sf` file per library, placed as in "Step 3". The *G.
-lateralis* libraries were quantified with Salmon 1.10.2 and the *C. maenas* libraries with Salmon
-1.10.3, both with automatic library-type detection.
+lateralis* libraries were quantified with Salmon 1.10.2 and library type IU (`-l IU`, unstranded
+read pairs), because the libraries are not strand-specific. The *C. maenas* libraries were quantified
+with Salmon 1.10.3 and automatic library-type detection, which chose IU for all 50.
 
 **Sample sheets.** `data/glat/samples.tsv` has one row per *G. lateralis* library:
 
@@ -383,13 +392,17 @@ embedded at 600 dpi).
 
 In Figures 1 to 16, each panel shows one RTK transcript. Gray bars give the mean normalized TPM at
 each stage with its standard error, dots show one library each, and compact letters sit over the
-molt-regulated transcripts. The ESA figures draw a line over days instead of bars. In Figures S1 to
+molt-regulated transcripts in which at least two stages differ. The ESA figures draw a line over days instead of bars. In Figures S1 to
 S5, each row is one pairwise comparison, with a volcano plot on the left (log2 fold change against
 -log10 adjusted p-value) and an MA plot on the right (log2 fold change against mean expression).
 Every transcript is a gray point, RTK transcripts are red, and those significant in that comparison
 are starred and named. `figures/supplementary/glat_stars.json` and `cmaenas_stars.json` list, for
 each supplementary figure, the (comparison, gene) pairs that received a star, which can be checked
 against the `rtk_sig` column of the result tables.
+
+Figures S1 to S5 differ from the published Supplementary Material in the position of some points,
+because their fold changes are now shrunken on outlier-replaced counts. Figures 9 to 16 show the
+same data as the article, with larger text.
 
 **Tables.** `tables/TableS1_Gl` (Table S1, *G. lateralis*) and `tables/TableS2_Cm` (Table S2,
 *C. maenas*), each as `.tsv` and `.md`, list every RTK transcript in every unit with `gene`,

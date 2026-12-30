@@ -225,7 +225,7 @@ The Python scripts write:
 
 | File | Content |
 | :--- | :--- |
-| `<figure_dir>/<style_dir>/<filename>.png` and `.pdf` | main figures, one per family and unit: mean and standard error of normalized TPM per stage (bars or a line), the letters over regulated genes, one dot per animal in the enhanced style. PNG at 300 dpi; PDF with vector graphics and embedded fonts |
+| `<figure_dir>/<style_dir>/<filename>.png` and `.pdf` | main figures, one per family and unit: mean and standard error of normalized TPM per stage (bars or a line), the letters over regulated genes (none when every stage shares one letter), one dot per animal in the enhanced style. PNG at 300 dpi; PDF with vector graphics and embedded fonts |
 | `<figure_dir>/supplementary/<filename>.png` and `.pdf` (default `Fig<tag>_<unit>_dge`) | supplementary figures: one row per comparison, volcano plot left, MA plot right; panel genes in red, significant ones starred and named. `<name>_stars.json` next to them lists the starred (comparison, gene) pairs |
 | `<table_dir>/<name>.tsv` and `.md` | the significance table: `gene`, `family`, the unit column, `LRT_p`, `q_targeted`, `q_transcriptomewide`, `molt_regulated`; the Markdown version formats the numbers in scientific notation |
 

@@ -71,7 +71,7 @@ _dirs = [STYLE_DIRS[s] for s in FIG["styles"]]
 if len(set(_dirs)) != len(_dirs): sys.exit(f"figures.style_dirs: styles {FIG['styles']} share an output directory")
 
 SZ = {"manuscript": dict(tick=12, axlab=13, title=14.5, letter=11, panel=20),
-      "enhanced":   dict(tick=8.5, axlab=9.5, title=10.5, letter=8, panel=12)}
+      "enhanced":   dict(tick=9.5, axlab=10, title=10.5, letter=9.5, panel=12)}
 
 def nice_ceil(x):
     """Round a y-axis maximum up to a round number (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a power of ten)."""
@@ -86,9 +86,9 @@ def dec_for(ymax):  return 1 if ymax >= 1 else (2 if ymax >= 0.1 else 3)   # dec
 
 # ---- compact-letter (significance) placement ----
 # Each letter starts a few points above its own error-bar cap (mean + SEM). It is then moved up by
-# the smallest amount that clears any real overlap with a dot, a neighboring bar or letter, or the
-# top of the frame. If the letters still do not fit, the y-axis is extended a little and the
-# placement is solved again.
+# the smallest amount that clears any real overlap with a dot, a line, an error bar or marker,
+# a neighboring bar or letter, or the top of the frame. If the letters still do not fit, the
+# y-axis is extended a little and the placement is solved again.
 LETTER_BASE_PT = 3.0     # letter baseline seats this many points above the error-bar cap
 LETTER_STEP_PT = 1.0     # minimal upward nudge increment (points)
 LETTER_PAD_PT  = 1.5     # clearance padding around obstacles (points)
@@ -96,11 +96,57 @@ LETTER_PAD_PT  = 1.5     # clearance padding around obstacles (points)
 def _pad_box(e, p): return (e.x0 - p, e.y0 - p, e.x1 + p, e.y1 + p)
 def _overlap(a, b): return not (a[2] <= b[0] or a[0] >= b[2] or a[3] <= b[1] or a[1] >= b[3])
 
-def place_compact_letters(fig, ax, xs, caps, letters, dot_xy, bar_boxes_data, s):
+def _segment_overlaps_box(box, start, end, half_width):
+    """Clip a display-space segment against a box expanded by half the stroke width."""
+    x0, y0 = start; x1, y1 = end
+    dx, dy = x1 - x0, y1 - y0
+    lower, upper = 0.0, 1.0
+    for p, q in ((-dx, x0 - (box[0] - half_width)),
+                 (dx, box[2] + half_width - x0),
+                 (-dy, y0 - (box[1] - half_width)),
+                 (dy, box[3] + half_width - y0)):
+        if p == 0:
+            if q < 0: return False
+        elif p < 0:
+            lower = max(lower, q / p)
+        else:
+            upper = min(upper, q / p)
+        if lower > upper: return False
+    return True
+
+def _errorbar_obstacles(errorbar, dpi):
+    """Return display-space stems, caps and marker boxes from a numeric error-bar artist."""
+    marker, caplines, barlinecols = errorbar.lines
+    segments, boxes = [], []
+    for collection in barlinecols:
+        widths = collection.get_linewidths()
+        for i, segment in enumerate(collection.get_segments()):
+            if len(segment) != 2: continue       # missing error bars have no drawn segment
+            endpoints = collection.get_transform().transform(segment)
+            if np.isfinite(endpoints).all():
+                segments.append((endpoints[0], endpoints[1], widths[i % len(widths)] * dpi / 144.0))
+    for cap in caplines:
+        # A cap's marker size is twice capsize; its edge width is the stroke thickness.
+        half_span = cap.get_markersize() * dpi / 144.0
+        half_width = cap.get_markeredgewidth() * dpi / 144.0
+        for px, py in cap.get_transform().transform(cap.get_xydata()):
+            if np.isfinite((px, py)).all():
+                segments.append(((px - half_span, py), (px + half_span, py), half_width))
+    # Include the marker's edge stroke in its drawn bounds.
+    half_size = (marker.get_markersize() + marker.get_markeredgewidth()) * dpi / 144.0
+    for px, py in marker.get_transform().transform(marker.get_xydata()):
+        if np.isfinite((px, py)).all():
+            boxes.append((px - half_size, py - half_size, px + half_size, py + half_size))
+    return segments, boxes
+
+def place_compact_letters(fig, ax, xs, caps, letters, dot_xy, bar_boxes_data, s,
+                          line_segments_data=(), errorbar=None):
     """Seat each compact-letter LETTER_BASE_PT points above its error-bar cap (mean+SEM),
     then nudge it up by the minimal amount needed to clear per-animal dots, neighboring
-    bars/letters, and the top frame. Collisions are resolved in display space so the offset
-    stays a fixed few points."""
+    bars/letters, connecting lines, error bars/markers, and the top frame. Collisions are
+    resolved in display space so the offset stays a fixed few points. Optional line obstacles
+    are triples of (start, end, linewidth_pt), with endpoints in data coordinates. The optional
+    numeric error-bar artist supplies stems, caps and markers for every stage."""
     texts = [ax.text(xi, cap, fmt_letters(lt), ha="center", va="bottom",
                      fontsize=s["letter"], zorder=6, clip_on=False)
              for xi, cap, lt in zip(xs, caps, letters)]
@@ -120,6 +166,16 @@ def place_compact_letters(fig, ax, xs, caps, letters, dot_xy, bar_boxes_data, s)
         for (x0d, x1d, ytop) in bar_boxes_data:
             X0, Y0 = ax.transData.transform((x0d, 0.0)); X1, Y1 = ax.transData.transform((x1d, ytop))
             bar_boxes.append((min(X0, X1), min(Y0, Y1), max(X0, X1), max(Y0, Y1)))
+        line_segments = []
+        for start, end, linewidth_pt in line_segments_data:
+            endpoints = ax.transData.transform((start, end))
+            # Nonfinite endpoints break the plotted line, so they draw no segment.
+            if np.isfinite(endpoints).all():
+                line_segments.append((endpoints[0], endpoints[1], linewidth_pt * dpi / 144.0))
+        marker_boxes = []
+        if errorbar is not None:
+            error_segments, marker_boxes = _errorbar_obstacles(errorbar, dpi)
+            line_segments.extend(error_segments)
         axtop = ax.get_window_extent(r).y1
         placed = []
         for i in sorted(range(len(texts)), key=lambda k: caps[k]):   # settle lowest cap first
@@ -128,6 +184,9 @@ def place_compact_letters(fig, ax, xs, caps, letters, dot_xy, bar_boxes_data, s)
                 b = _pad_box(texts[i].get_window_extent(r), pad_px)
                 if not (any(_overlap(b, db) for db in dot_boxes) or
                         any(_overlap(b, bb) for bb in bar_boxes) or
+                        any(_segment_overlaps_box(b, start, end, half_width)
+                            for start, end, half_width in line_segments) or
+                        any(_overlap(b, mb) for mb in marker_boxes) or
                         any(_overlap(b, pb) for pb in placed)):
                     break
                 off += LETTER_STEP_PT; set_off(texts[i], off)
@@ -236,16 +295,16 @@ def draw(family, unit, style):
             import re as _re
             xd = np.array([int(_re.search(unit_cfg["numeric_from"], st).group(1)) for st in stage_order])
             if style == "manuscript":
-                ax.plot(xd, means, color="#666666", lw=1.7, zorder=2)
-                ax.errorbar(xd, means, yerr=sems, fmt="o", ms=6, color="black", ecolor="black", capsize=3.5, lw=1.1, zorder=3)
+                mean_line, = ax.plot(xd, means, color="#666666", lw=1.7, zorder=2)
+                mean_errorbar = ax.errorbar(xd, means, yerr=sems, fmt="o", ms=6, color="black", ecolor="black", capsize=3.5, lw=1.1, zorder=3)
             else:
                 for j, st in enumerate(stage_order):
                     yv = pg[pg.stage == st].ntpm.values
                     jit = (np.random.RandomState(j+7).rand(len(yv)) - 0.5) * 0.5
                     ax.scatter(xd[j]+jit, yv, s=8, color="#808080", alpha=0.45, edgecolor="none", zorder=2)
                     dot_xy.extend(zip((xd[j]+jit).tolist(), yv.tolist()))
-                ax.plot(xd, means, color="black", lw=1.5, zorder=3)
-                ax.errorbar(xd, means, yerr=sems, fmt="o", ms=4.5, color="black", ecolor="black", capsize=2, lw=0.9, zorder=4)
+                mean_line, = ax.plot(xd, means, color="black", lw=1.5, zorder=3)
+                mean_errorbar = ax.errorbar(xd, means, yerr=sems, fmt="o", ms=4.5, color="black", ecolor="black", capsize=2, lw=0.9, zorder=4)
             ax.set_xlim(-1, xd.max() + 1); ax.set_xticks([t for t in range(0, int(xd.max()) + 1, 5)])
             ax.xaxis.set_minor_locator(MultipleLocator(1))
             ax.tick_params(axis="x", which="minor", length=(3 if style == "manuscript" else 2.2), width=(1.0 if style == "manuscript" else 0.7))
@@ -258,13 +317,18 @@ def draw(family, unit, style):
         ax.set_ylabel("Normalized TPM", fontsize=s["axlab"])
         ax.set_title(disp(gene), fontstyle="italic", fontsize=s["title"], pad=6)
 
-        if molt_reg:                                            # compact-letter display over regulated panels
+        if molt_reg and len(set(letters)) > 1:                  # compact letters over regulated panels; none when
+                                                                # every stage shares one letter (no pairwise difference)
             caps = [m + (0.0 if np.isnan(se) else se) for m, se in zip(means, sems)]   # error-bar caps
             if unit_cfg.get("x_axis", "categorical") == "categorical":
                 bar_boxes = [(xi - bar_w/2, xi + bar_w/2, m) for xi, m in zip(x, means)]
-            else:                                               # line branch: only dots + neighbors obstruct
+                place_compact_letters(fig, ax, x, caps, letters, dot_xy, bar_boxes, s)
+            else:
                 bar_boxes = []
-            place_compact_letters(fig, ax, x, caps, letters, dot_xy, bar_boxes, s)
+                line_segments = [((x0, y0), (x1, y1), mean_line.get_linewidth())
+                                 for x0, y0, x1, y1 in zip(x[:-1], means[:-1], x[1:], means[1:])]
+                place_compact_letters(fig, ax, x, caps, letters, dot_xy, bar_boxes, s,
+                                      line_segments_data=line_segments, errorbar=mean_errorbar)
         ax.spines[["top","right"]].set_visible(False)
         ax.text(-0.26, 1.22, chr(65+i), transform=ax.transAxes, fontsize=s["panel"],
                 fontweight=("normal" if style == "manuscript" else "bold"), va="top", ha="left")

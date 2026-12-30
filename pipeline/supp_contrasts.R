@@ -30,11 +30,24 @@ if (nrow(ann) != uniqueN(ann$feature)) stop("panel annotation is not one row per
 for (uname in names(cfg$units)) {
   f <- file.path(ODIR, paste0(uname, "_dds.rds")); if (!file.exists(f)) stop("missing fit: ", f, " (run dge_panel.R first)")
   obj <- readRDS(f); dds <- obj$dds; vsd <- obj$vst; meta <- as.data.table(obj$meta)
+  # DESeq() refits genes with outlier counts (Cook's distance, in stages with 7 or more samples) on
+  # replacement counts, and the tests use that refit. lfcShrink() in DESeq2 1.50 shrinks the fold
+  # changes of those genes on the original counts instead (DESeq2 issue 136; the option
+  # useReplaced=TRUE of DESeq2 1.54.1). Shrink on the replacement counts, as that option does; the
+  # test results (stat, p, adjusted p) still come from results() on the fitted object, unchanged.
+  dds_shr <- dds
+  if ("replaceCounts" %in% assayNames(dds)) {
+    rc <- assays(dds)[["replaceCounts"]]
+    if (any(rc != round(rc))) stop(uname, ": replacement counts are not whole numbers")
+    storage.mode(rc) <- "integer"; counts(dds_shr) <- rc
+    cat(sprintf("[%s] fold changes shrunk on replacement counts for %d features refit without outliers\n",
+                uname, sum(mcols(dds)$replace, na.rm=TRUE)))
+  }
   cts <- contrasts_for_unit(cfg$units[[uname]])
   # One table per comparison. ct[1] is the later (or treated) stage, ct[2] the reference, so a
   # positive log2 fold change means higher expression in ct[1].
   for (ct in c(cts$transitions, cts$extra)) {
-    res <- lfcShrink(dds, contrast=c("stage", ct[1], ct[2]),
+    res <- lfcShrink(dds_shr, contrast=c("stage", ct[1], ct[2]),
                      res=results(dds, contrast=c("stage", ct[1], ct[2]), cooksCutoff=FALSE), type=cfg$shrinkage)
     dt <- as.data.table(as.data.frame(res), keep.rownames="feature")
     dt <- merge(dt, ann, by="feature", all.x=TRUE)
